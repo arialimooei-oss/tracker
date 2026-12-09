@@ -159,7 +159,19 @@ function openPicker(it){
 function row(it,isDone){
   var tr=document.createElement('tr');if(isDone)tr.className='done';
   var j=document.createElement('td');j.className='j';
-  j.appendChild(document.createTextNode(it.job));
+  var jt=document.createElement('div');jt.textContent=it.job;jt.style.cursor='text';
+  var pen=document.createElement('span');pen.textContent=' ✎';pen.style.cssText='font-size:11px;opacity:.45';jt.appendChild(pen);
+  jt.onclick=function(){
+    var i=document.createElement('textarea');i.value=it.job;i.rows=1;
+    i.style.cssText='width:100%;font:inherit;font-size:15px;color:var(--tx);background:rgba(10,8,7,.6);border:1.5px solid var(--ac);border-radius:4px;padding:6px 8px;outline:none;resize:none;overflow:hidden';
+    var fin=false;
+    function fit(){i.style.height='auto';i.style.height=i.scrollHeight+'px'}
+    function commit(){if(fin)return;fin=true;var v=i.value.trim();if(v){it.job=v;save()}render()}
+    i.oninput=fit;
+    i.onkeydown=function(e){if(e.key==='Enter'){e.preventDefault();commit()}if(e.key==='Escape'){fin=true;render()}};
+    i.onblur=commit;
+    jt.replaceWith(i);fit();i.focus();i.setSelectionRange(i.value.length,i.value.length)};
+  j.appendChild(jt);
   var s=document.createElement('div');s.style.cssText='font-size:11px;color:var(--mut);margin-top:3px;cursor:pointer';
   function showDate(){s.onclick=function(){openPicker(it)};
     s.textContent=it.t?fmtDT(it.t)+' ✎':'+ افزودن تاریخ'}
