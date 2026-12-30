@@ -62,6 +62,11 @@ input,select{background:rgba(10,8,7,.40)}
 .tb{background:rgba(10,8,7,.42)}
 td,th,.tot,h1,h2{text-shadow:0 1px 6px rgba(0,0,0,.95),0 0 2px rgba(0,0,0,.9)}
 .tb.on,button{text-shadow:none}
+.pay{display:flex;gap:8px;padding:12px;border-bottom:1px solid var(--line)}
+.pay input{flex:1;min-width:0}
+.msg{display:none;padding:10px 14px;font-size:13px;color:var(--mut);border-bottom:1px solid var(--line);line-height:1.8}
+.msg.on{display:block}
+td.c,th.c{width:116px}
 </style>
 </head>
 <body>
@@ -83,6 +88,8 @@ td,th,.tot,h1,h2{text-shadow:0 1px 6px rgba(0,0,0,.95),0 0 2px rgba(0,0,0,.9)}
 
 <h2>تسویه‌شده‌ها</h2>
 <div class="card">
+  <div class="pay"><input id="pay" placeholder="مبلغ پرداختی (از قدیمی‌ترین کار)" inputmode="decimal"><button id="payb">تسویه</button></div>
+  <div id="payMsg" class="msg"></div>
   <table><tbody id="done"></tbody></table>
   <div class="tot"><span>جمع تسویه‌شده</span><span id="tDone">۰</span></div>
 </div>
@@ -190,11 +197,15 @@ function row(it,isDone){
     i.onkeydown=function(e){if(e.key==='Enter')commit()};i.onblur=commit;if(f)setTimeout(function(){i.focus()},0);return i}
   function showCost(){c.innerHTML='';
     if(it.cost==null){c.appendChild(costInput())}
-    else{c.textContent=fmt(it.cost);if(!isDone){c.style.cursor='pointer';c.onclick=function(){c.onclick=null;c.innerHTML='';c.appendChild(costInput(true))}}}}
+    else{if(!isDone&&it.paid>0){
+    var a=document.createElement('div');a.textContent='مانده';a.style.cssText='font-size:11px;font-weight:600;color:#ff9a80;line-height:1.2';
+    var b=document.createElement('div');b.textContent=fmt(it.cost-it.paid);b.style.cssText='font-size:21px;font-weight:800;color:#ff8f73;line-height:1.15;text-shadow:0 1px 6px rgba(0,0,0,.95)';
+    var d=document.createElement('div');d.textContent='از '+fmt(it.cost);d.style.cssText='font-size:11px;font-weight:400;color:var(--mut);margin-top:1px';
+    c.appendChild(a);c.appendChild(b);c.appendChild(d)}else c.textContent=fmt(it.cost);if(!isDone){c.style.cursor='pointer';c.onclick=function(){c.onclick=null;c.innerHTML='';c.appendChild(costInput(true))}}}}
   showCost();
   var k=document.createElement('td');k.className='k';
   var cb=document.createElement('input');cb.type='checkbox';cb.checked=isDone;
-  cb.onchange=function(){it.done=cb.checked;save();render()};
+  cb.onchange=function(){it.done=cb.checked;if(it.cost!=null)it.paid=cb.checked?it.cost:0;save();render()};
   k.appendChild(cb);
   tr.appendChild(j);tr.appendChild(c);tr.appendChild(k);
   if(isDone){var d=document.createElement('td');d.className='k';
@@ -207,7 +218,7 @@ function render(){
   o.innerHTML='';d.innerHTML='';var to=0,td=0,no=0,nd=0;
   items.slice().sort(function(a,b){return (b.t||0)-(a.t||0)}).forEach(function(it){
     if(it.done){d.appendChild(row(it,true));td+=it.cost||0;nd++}
-    else{o.appendChild(row(it,false));to+=it.cost||0;no++}});
+    else{o.appendChild(row(it,false));to+=(it.cost||0)-(it.paid||0);td+=it.paid||0;no++}});
   if(!no)o.innerHTML='<tr><td colspan="3" class="empty">موردی نیست</td></tr>';
   if(!nd)d.innerHTML='<tr><td class="empty">هنوز چیزی تسویه نشده</td></tr>';
   document.getElementById('tOpen').textContent=fmt(to);
@@ -221,6 +232,28 @@ function add(){
 document.getElementById('addb').onclick=add;
 document.getElementById('cost').addEventListener('keydown',function(e){if(e.key==='Enter')add()});
 (function(){var im=new Image();im.onload=function(){document.body.classList.add('hasbg')};im.src='bg.jpg'})();
+var undoPay=null;
+function applyPay(){
+  var inp=document.getElementById('pay'),msg=document.getElementById('payMsg');
+  var amt=parseFloat(toEn(inp.value));if(isNaN(amt)||amt<=0)return;
+  var snap=JSON.stringify(items),tid=data.cur;
+  var list=items.filter(function(it){return !it.done&&it.cost!=null}).sort(function(a,b){return (a.t||0)-(b.t||0)});
+  var left=amt,n=0,part=false;
+  for(var k=0;k<list.length&&left>0;k++){var it=list[k],rem=Math.max(0,it.cost-(it.paid||0));
+    if(left>=rem){it.paid=it.cost;it.done=true;left-=rem;n++}else{it.paid=(it.paid||0)+left;left=0;part=true}}
+  var parts=[];
+  if(!list.length)parts.push('کاری با هزینهٔ مشخص برای تسویه نیست');
+  else{if(n)parts.push(pd(n)+' کار تسویه شد');if(part)parts.push('بخشی از کار بعدی پرداخت شد و مانده‌اش کنارش نوشته شده');if(left>0)parts.push(fmt(left)+' اضافه موند (جایی ثبت نشد)')}
+  if(list.length){save();undoPay={tid:tid,snap:snap}}
+  render();inp.value='';
+  msg.innerHTML='';msg.className='msg on';
+  msg.appendChild(document.createTextNode(parts.join(' — ')+' '));
+  if(list.length){var u=document.createElement('button');u.textContent='برگردون';u.style.cssText='padding:3px 10px;font-size:13px;margin-inline-start:6px';
+    u.onclick=function(){if(undoPay&&data.cur===undoPay.tid){items.length=0;Array.prototype.push.apply(items,JSON.parse(undoPay.snap));undoPay=null;save();render();msg.className='msg';msg.textContent=''}};
+    msg.appendChild(u)}
+}
+document.getElementById('payb').onclick=applyPay;
+document.getElementById('pay').addEventListener('keydown',function(e){if(e.key==='Enter')applyPay()});
 renderAll();
 </script>
 </body>
